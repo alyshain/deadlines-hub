@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Deadlines Hub</title>
+<meta name="description" content="Conference and grant deadlines for human-AI interaction research, kept up to date by an n8n workflow.">
+<style>
+  :root {
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1b2430; --muted:#5b6675; --line:#dde2e8;
+    --accent:#2457d6; --accent-ink:#ffffff; --soon:#b4540a; --urgent:#b3261e; --past:#8a93a0;
+    --conf:#e8eefc; --grant:#e6f4ea; --chip:#eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161c; --card:#1b212a; --ink:#e8ecf2; --muted:#9aa5b4; --line:#2b3440;
+      --accent:#7aa2ff; --accent-ink:#0d1320; --soon:#f2a35e; --urgent:#ff8a80; --past:#6f7a89;
+      --conf:#1f2d4d; --grant:#1d3a2a; --chip:#242c37; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:28px 20px 8px; max-width:980px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:1.7rem; }
+  header p { margin:0; color:var(--muted); }
+  .wrap { max-width:980px; margin:0 auto; padding:0 20px 48px; }
+  .controls { position:sticky; top:0; z-index:5; background:var(--bg); padding:14px 0 10px; border-bottom:1px solid var(--line); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+  input[type=search] { flex:1 1 240px; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+  .chip { border:1px solid var(--line); background:var(--chip); color:var(--ink); border-radius:999px; padding:5px 12px; font:inherit; font-size:.88rem; cursor:pointer; }
+  .chip[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  label.toggle { font-size:.9rem; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .meta { color:var(--muted); font-size:.85rem; margin:10px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:12px 0; display:grid; gap:8px; }
+  .card.past { opacity:.65; }
+  .top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:baseline; }
+  .name { font-size:1.15rem; font-weight:650; margin:0; }
+  .badge { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; padding:2px 8px; border-radius:6px; margin-right:8px; }
+  .badge.conference { background:var(--conf); } .badge.grant { background:var(--grant); }
+  .count { font-weight:650; }
+  .count.soon { color:var(--soon); } .count.urgent { color:var(--urgent); } .count.past { color:var(--past); }
+  dl { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:6px 18px; }
+  dt { font-size:.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  dd { margin:0; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { background:var(--chip); border-radius:6px; padding:1px 8px; font-size:.8rem; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:.9rem; }
+  a.btn, button.btn { background:var(--accent); color:var(--accent-ink); border:0; border-radius:8px; padding:6px 12px; text-decoration:none; font:inherit; font-size:.9rem; cursor:pointer; }
+  button.btn.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .checked { color:var(--muted); font-size:.8rem; margin-left:auto; }
+  .note { color:var(--muted); font-size:.9rem; }
+  .empty, .error { padding:24px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:12px; margin-top:16px; }
+  footer { max-width:980px; margin:0 auto; padding:0 20px 40px; color:var(--muted); font-size:.85rem; }
+  footer a { color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Research Deadlines Hub</h1>
+  <p>Conferences and grants for human-AI interaction research. Collected and refreshed by an n8n workflow. Always confirm dates on the official page.</p>
+</header>
+
+<div class="wrap">
+  <div class="controls">
+    <div class="row">
+      <input id="q" type="search" placeholder="Search names, topics, places, funders" aria-label="Search">
+      <label class="toggle"><input id="past" type="checkbox"> Show past deadlines</label>
+    </div>
+    <div class="row" id="types" role="group" aria-label="Type"></div>
+    <div class="row" id="topics" role="group" aria-label="Topics"></div>
+  </div>
+  <div class="meta" id="meta"></div>
+  <div id="list"></div>
+</div>
+
+<footer>
+  Conference seed data from the open
+  <a href="https://github.com/hci-deadlines/conf-database">hci-deadlines database</a> (MIT license).
+  Grant records come from Grants.gov and other sources checked by the workflow.
+  Each entry shows when it was last checked and links to its official page.
+</footer>
+
+<script>
+// CONFIG: after you publish the Google Sheet as CSV (File > Share > Publish to web), paste the URL here.
+// Leave empty to use data.json (the seed file in this folder).
+const CONFIG = { csvUrls: [ "https://docs.google.com/spreadsheets/d/e/2PACX-1vTW5wlMClOjoxU4gj0w0tCJwEhe1fBv8DhnVLnx7aWIMZ6Nqs2I6SGqgiNC7HyiDlEc5EDCjb_QLVny/pub?gid=2125795465&single=true&output=csv", "https://docs.google.com/spreadsheets/d/e/2PACX-1vTW5wlMClOjoxU4gj0w0tCJwEhe1fBv8DhnVLnx7aWIMZ6Nqs2I6SGqgiNC7HyiDlEc5EDCjb_QLVny/pub?gid=1417729805&single=true&output=csv"
+], jsonUrl: "data.json" };
+const state = { all: [], type: "all", topics: new Set(), q: "", past: false };
+const $ = (id) => document.getElementById(id);
+
+function safeUrl(u) {
+  try { const x = new URL(u); return (x.protocol === "http:" || x.protocol === "https:") ? x.href : ""; }
+  catch { return ""; }
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i+1] === '"') { cur += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(cur); cur = ""; if (row.length > 1 || row[0] !== "") rows.push(row); row = [];
+    } else cur += c;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  const head = rows.shift().map(h => h.trim());
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+function normalize(r) {
+  const topics = Array.isArray(r.topics) ? r.topics : String(r.topics || "").split(/[;|]/).map(s => s.trim()).filter(Boolean);
+  return { ...r, topics, type: (r.type || "conference").toLowerCase() };
+}
+function fmtDate(iso, opts) {
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d)) return iso;
+  return d.toLocaleString(undefined, opts || { dateStyle: "medium", timeStyle: "short" });
+}
+function daysLeft(iso) { return Math.ceil((new Date(iso) - Date.now()) / 86400000); }
+function mainDeadline(r) { return r.deadline || r.abstract_deadline || ""; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function icsFor(r) {
+  const d = mainDeadline(r); if (!d) return;
+  const dt = new Date(d); const f = (x) => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const end = new Date(dt.getTime() + 3600000);
+  const lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Research Deadlines Hub//EN","BEGIN:VEVENT",
+    "UID:" + (r.id || r.name) + "@deadlines-hub", "DTSTAMP:" + f(new Date()), "DTSTART:" + f(dt), "DTEND:" + f(end),
+    "SUMMARY:" + (r.name || "Deadline").replace(/[\r\n,;]/g, " ") + " deadline",
+    "DESCRIPTION:" + (safeUrl(r.official_url) || ""), "END:VEVENT","END:VCALENDAR"];
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" }));
+  a.download = (r.id || "deadline") + ".ics"; document.body.appendChild(a); a.click(); a.remove();
+}
+
+function field(dl, label, value) {
+  if (!value) return;
+  const wrap = document.createElement("div");
+  wrap.append(el("dt", null, label), el("dd", null, value));
+  dl.append(wrap);
+}
+
+function card(r) {
+  const dl_ = mainDeadline(r), left = dl_ ? daysLeft(dl_) : null, isPast = left !== null && left < 0;
+  const c = el("article", "card" + (isPast ? " past" : ""));
+  const top = el("div", "top");
+  const title = el("h2", "name");
+  title.append(el("span", "badge " + r.type, r.type));
+  title.append(document.createTextNode(r.name || "Untitled"));
+  const cnt = el("span", "count " + (isPast ? "past" : left <= 7 ? "urgent" : left <= 30 ? "soon" : ""),
+    left === null ? "No date yet" : isPast ? "Passed" : left === 0 ? "Due today" : left + (left === 1 ? " day left" : " days left"));
+  top.append(title, cnt); c.append(top);
+  if (r.full_name) c.append(el("div", "note", r.full_name));
+
+  const dl = el("dl");
+  field(dl, "Deadline", r.deadline ? fmtDate(r.deadline) : "");
+  field(dl, "Abstract deadline", r.abstract_deadline ? fmtDate(r.abstract_deadline) : "");
+  field(dl, "Notification", r.notification ? fmtDate(r.notification, { dateStyle: "medium" }) : "");
+  field(dl, "Event dates", r.event_start ? (r.event_end && r.event_end !== r.event_start ? r.event_start + " to " + r.event_end : r.event_start) : "");
+  field(dl, "Location", r.location);
+  field(dl, "Funder", r.funder);
+  field(dl, "Award", r.amount);
+  field(dl, "Eligibility", r.eligibility);
+  c.append(dl);
+
+  if (r.topics.length) { const t = el("div", "tags"); r.topics.forEach(x => t.append(el("span", "tag", x))); c.append(t); }
+  if (r.notes) c.append(el("div", "note", r.notes));
+
+  const act = el("div", "actions");
+  const u = safeUrl(r.official_url);
+  if (u) { const a = el("a", "btn", "Official page"); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; act.append(a); }
+  if (dl_ && !isPast) { const b = el("button", "btn secondary", "Add to calendar"); b.type = "button"; b.onclick = () => icsFor(r); act.append(b); }
+  if (r.last_checked) act.append(el("span", "checked", "Last checked " + r.last_checked));
+  c.append(act);
+  return c;
+}
+
+function chip(label, pressed, onClick) {
+  const b = el("button", "chip", label); b.type = "button"; b.setAttribute("aria-pressed", pressed ? "true" : "false"); b.onclick = onClick; return b;
+}
+function renderControls() {
+  const types = $("types"); types.replaceChildren();
+  [["all", "All"], ["conference", "Conferences"], ["grant", "Grants"]].forEach(([v, l]) =>
+    types.append(chip(l, state.type === v, () => { state.type = v; render(); })));
+  const topics = $("topics"); topics.replaceChildren();
+  const all = [...new Set(state.all.flatMap(r => r.topics))].sort();
+  all.forEach(t => topics.append(chip(t, state.topics.has(t), () => { state.topics.has(t) ? state.topics.delete(t) : state.topics.add(t); render(); })));
+}
+function render() {
+  renderControls();
+  const q = state.q.toLowerCase();
+  const items = state.all.filter(r => {
+    if (state.type !== "all" && r.type !== state.type) return false;
+    if (state.topics.size && !r.topics.some(t => state.topics.has(t))) return false;
+    const d = mainDeadline(r);
+    if (!state.past && d && daysLeft(d) < 0) return false;
+    if (q && !JSON.stringify(r).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => (mainDeadline(a) || "9999").localeCompare(mainDeadline(b) || "9999"));
+  const list = $("list"); list.replaceChildren();
+  $("meta").textContent = items.length + (items.length === 1 ? " entry" : " entries") + ". Times shown in your local time zone.";
+  if (!items.length) list.append(el("div", "empty", "Nothing matches these filters. Try clearing a topic or turning on past deadlines."));
+  items.forEach(r => list.append(card(r)));
+}
+
+async function load() {
+  try {
+    let rows;
+    if (CONFIG.csvUrls.length) rows = (await Promise.all(CONFIG.csvUrls.map(async u => parseCSV(await (await fetch(u)).text())))).flat();
+    else rows = await (await fetch(CONFIG.jsonUrl)).json();
+    state.all = rows.filter(r => r.name).map(normalize);
+    render();
+  } catch (e) {
+    $("list").append(el("div", "error", "Could not load the data. If you opened this file directly, run a local server (python3 -m http.server) and open http://localhost:8000."));
+  }
+}
+$("q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
+$("past").addEventListener("change", (e) => { state.past = e.target.checked; render(); });
+load();
+</script>
+</body>
+</html>
