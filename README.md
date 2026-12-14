@@ -2,7 +2,7 @@
 
 A hub for academic conference deadlines and research grants relevant to human-AI interaction research. An n8n workflow collects and refreshes the data. A static website on GitHub Pages displays it.
 
-Live site: https://alyshain.github.io/REPO-NAME/
+Live site: https://alyshain.github.io/deadlines-hub/
 
 Built for AI-402/502 at Grand Valley State University. The inspiration is the [HCI Deadlines](https://hci-deadlines.github.io/) site.
 
